@@ -117,7 +117,11 @@ export async function buildApp(opts: { logger?: boolean } = {}) {
     },
   });
   await app.register(swaggerUi, { routePrefix: '/docs' });
-  await app.register(fastifyStatic, { root: fileURLToPath(new URL('../public', import.meta.url)) });
+  await app.register(fastifyStatic, { root: fileURLToPath(new URL('../public', import.meta.url)), serve: false });
+
+  // The API is the product, so the bare link opens its docs. The page is an optional client of the same API.
+  app.get('/', { schema: { hide: true } }, async (_req, reply) => reply.redirect('/docs'));
+  app.get('/demo', { schema: { hide: true } }, async (_req, reply) => reply.sendFile('index.html'));
 
   app.get('/health', { schema: { tags: ['Ops'], summary: 'Checks Postgres and Redis' } }, async () => {
     await Promise.all([pool.query('SELECT 1'), redis.ping()]);
