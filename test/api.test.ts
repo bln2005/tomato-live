@@ -102,13 +102,12 @@ test('the mock provider pays through the real webhook', async () => {
   assert.equal((await h.call('POST', '/api/payments/pay', customer, { order_id: o.id })).body.changed, true);
 });
 
-test('the bare link opens the API docs, and the demo page is separate', async () => {
-  const root = await fetch(`${h.base}/`, { redirect: 'manual' });
-  assert.equal(root.status, 302);
-  assert.equal(root.headers.get('location'), '/docs');
-  const demo = await fetch(`${h.base}/demo`);
-  assert.equal(demo.status, 200);
-  assert.match(demo.headers.get('content-type')!, /text\/html/);
+test('the main link shows the ordering page and /docs shows the API', async () => {
+  for (const [path, text] of [['/', 'Choose a restaurant'], ['/demo', 'Choose a restaurant'], ['/docs', 'Swagger UI']]) {
+    const res = await fetch(h.base + path);
+    assert.equal(res.status, 200, path);
+    assert.ok((await res.text()).includes(text), path);
+  }
 });
 
 test('OpenAPI docs list the contract', async () => {

@@ -2,7 +2,7 @@
 
 Order dispatch and live tracking backend for a food delivery service: 50,000 orders a day in one city, the nearest free rider assigned within seconds, and customers watching the rider move.
 
-- **Live:** [API docs](https://tomato-live-production-709515cb.up.railway.app/docs), [dispatch stats](https://tomato-live-production-709515cb.up.railway.app/api/ops/stats), [health](https://tomato-live-production-709515cb.up.railway.app/health), and an optional [demo page](https://tomato-live-production-709515cb.up.railway.app/demo)
+- **Live:** [demo page](https://tomato-live-production-709515cb.up.railway.app), [API docs](https://tomato-live-production-709515cb.up.railway.app/docs), [dispatch stats](https://tomato-live-production-709515cb.up.railway.app/api/ops/stats), [health](https://tomato-live-production-709515cb.up.railway.app/health)
 - **Stack:** Node 24 and TypeScript (run directly, no build step), Fastify, PostgreSQL, Redis, Claude for support answers (optional)
 
 ## Architecture
@@ -33,7 +33,7 @@ One deployable, clear modules. `PROCESS_ROLE=api` or `worker` splits the same im
 | `src/payments.ts` | Webhook signature, replay guard |
 | `src/support.ts`, `src/delays.ts` | Grounded support answers, delay reasons |
 
-This is a backend project. The one page in `public/`, served at `/demo`, is an optional client: it uses only the public API, and nothing in `src/` depends on what it does. Its restaurants and menus are sample data.
+This is a backend project. The one page in `public/`, served at `/`, is an optional client: it uses only the public API, and nothing in `src/` depends on what it does. Its restaurants and menus are sample data.
 
 ## Design questions
 
