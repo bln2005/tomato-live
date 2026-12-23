@@ -28,6 +28,18 @@
   button { font:600 16px system-ui,sans-serif; color:#fff; background:#b83220; border:0; border-radius:8px; padding:12px 18px; cursor:pointer }
   button:disabled { opacity:.55; cursor:default } button:focus-visible, a:focus-visible { outline:3px solid var(--green); outline-offset:2px }
   pre { margin:20px 0 0; padding:14px 16px; height:210px; overflow:auto; font:13px/1.6 ui-monospace,Consolas,monospace; color:var(--soft); white-space:pre-wrap; overflow-wrap:anywhere }
+  [hidden] { display:none !important }
+  h2 { font-size:18px; margin:0 0 12px } .block { margin-bottom:28px }
+  .shops { display:grid; grid-template-columns:repeat(auto-fit,minmax(200px,1fr)); gap:12px }
+  .shop { text-align:left; background:var(--panel); color:var(--ink); border:2px solid var(--line); font-weight:400 }
+  .shop b { display:block; font-size:17px } .shop span { color:var(--soft); font-size:14px }
+  .shop[aria-pressed=true] { border-color:var(--red) }
+  .dish { display:flex; align-items:center; gap:12px; padding:12px 18px; border-top:1px solid var(--line) } .dish:first-child { border-top:0 }
+  .dish div { flex:1 } .dish small { display:block; color:var(--soft) }
+  .qty { display:flex; align-items:center; gap:6px } .qty output { min-width:24px; text-align:center; font-variant-numeric:tabular-nums }
+  .qty button { width:36px; height:36px; padding:0; background:transparent; color:var(--ink); border:1px solid var(--line) }
+  .cart { font-variant-numeric:tabular-nums } .cart p { margin:0; color:var(--soft); white-space:pre-line } .total { font-size:28px; font-weight:700 }
+  li code { font:600 13px ui-monospace,Consolas,monospace }
 </style>
 </head>
 <body>
@@ -36,7 +48,18 @@
     <h1><span>Tomato</span> Live</h1>
     <nav><a href="/docs">API docs</a><a href="/api/ops/stats">Live stats</a></nav>
   </header>
-  <p class="intro">Order dispatch and live tracking backend. Run one order through the real API: three riders go online, the nearest gets the offer, and this page follows the delivery over the tracking stream.</p>
+  <p class="intro">Order dispatch and live tracking backend. Choose a restaurant and your food, then follow the delivery. Restaurants, riders and payment are simulated; every step goes through the real API.</p>
+  <div id="shop">
+    <section class="block"><h2>1. Choose a restaurant</h2><div class="shops" id="shops"></div></section>
+    <section id="menuBox" hidden><h2 id="menuTitle"></h2>
+      <div class="grid">
+        <div class="panel" id="menu"></div>
+        <div class="panel side cart"><p id="lines" aria-live="polite"></p><div class="total" id="total"></div><button id="order">Pay and place order</button></div>
+      </div>
+    </section>
+  </div>
+  <div id="track" hidden>
+  <h2 id="summary"></h2>
   <div class="grid">
     <div class="panel">
       <svg viewBox="0 0 600 420" role="img" aria-label="Map with the restaurant, the customer and the riders">
@@ -48,17 +71,27 @@
     <div class="panel side">
       <div class="eta" id="eta">No order yet<small id="note">Start one to see its ETA</small></div>
       <ol id="steps"></ol>
-      <button id="run">Run a live order</button>
+      <button id="again">Order something else</button>
     </div>
   </div>
   <pre class="panel" id="log" aria-live="polite">Events from GET /api/orders/:id/track will show here.</pre>
+  </div>
 </main>
 <script type="module">
 const $ = (id) => document.getElementById(id);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const STEPS = ['PLACED', 'ACCEPTED', 'READY', 'PICKED_UP', 'DELIVERED'];
-const LABELS = ['Placed and paid', 'Accepted by the restaurant', 'Food is ready', 'Picked up by the rider', 'Delivered'];
-$('steps').innerHTML = LABELS.map((l) => `<li>${l}</li>`).join('');
+const LABELS = ['Order placed', 'Accepted by the restaurant', 'Food is ready for the rider', 'Picked up by the rider', 'Delivered'];
+// at: [north, east] offset in degrees from the corner of the map
+const SHOPS = [
+  { name: 'Dosa Corner', kind: 'South Indian', at: [0, 0], menu: [['Masala dosa', 90], ['Idli sambar', 60], ['Medu vada', 55], ['Filter coffee', 35]] },
+  { name: 'Biryani House', kind: 'Hyderabadi', at: [0.020, -0.008], menu: [['Chicken biryani', 220], ['Veg biryani', 170], ['Chicken 65', 180], ['Double ka meetha', 80]] },
+  { name: 'Punjab Tadka', kind: 'North Indian', at: [0.012, 0.004], menu: [['Paneer butter masala', 210], ['Dal makhani', 170], ['Butter naan', 40], ['Sweet lassi', 60]] },
+  { name: 'Pizza Point', kind: 'Pizza and snacks', at: [0.002, 0.027], menu: [['Margherita pizza', 199], ['Farmhouse pizza', 279], ['Garlic bread', 110], ['Cold drink', 45]] },
+];
+let shop = null, cart = [];
+const rupees = (n) => `₹${n.toLocaleString('en-IN')}`;
+$('steps').innerHTML = LABELS.map((l, i) => `<li><code>${STEPS[i]}</code> ${l}</li>`).join('');
 $('streets').innerHTML = [60, 150, 240, 330].map((y) => `<line class="street" x1="0" x2="600" y1="${y}" y2="${y}"/>`).join('')
   + [80, 190, 300, 410, 520].map((x) => `<line class="street" y1="0" y2="420" x1="${x}" x2="${x}"/>`).join('');
 
@@ -80,23 +113,51 @@ function show(step, eta) {
   $('note').textContent = step === 4 ? 'The stream has ended' : 'ETA from the live stream';
 }
 
-async function run() {
+$('shops').innerHTML = SHOPS.map((r, i) => `<button class="shop" data-i="${i}" aria-pressed="false"><b>${r.name}</b><span>${r.kind}</span></button>`).join('');
+$('shops').addEventListener('click', (e) => {
+  const button = e.target.closest('.shop');
+  if (!button) return;
+  shop = SHOPS[button.dataset.i];
+  cart = shop.menu.map(() => 0); // one order comes from one restaurant
+  for (const b of $('shops').children) b.setAttribute('aria-pressed', b === button);
+  $('menuTitle').textContent = `2. Choose your food from ${shop.name}`;
+  $('menu').innerHTML = shop.menu.map(([name, price], i) => `<div class="dish"><div>${name}<small>${rupees(price)}</small></div>
+    <span class="qty"><button data-i="${i}" data-d="-1" aria-label="Remove one ${name}">−</button><output>0</output><button data-i="${i}" data-d="1" aria-label="Add one ${name}">+</button></span></div>`).join('');
+  $('menuBox').hidden = false;
+  showCart();
+});
+$('menu').addEventListener('click', (e) => {
+  const { i, d } = e.target.dataset;
+  if (d === undefined) return;
+  cart[i] = Math.min(20, Math.max(0, cart[i] + Number(d)));
+  showCart();
+});
+const chosen = () => shop.menu.flatMap(([name, price], i) => (cart[i] ? [{ name, price, quantity: cart[i] }] : []));
+function showCart() {
+  const items = chosen();
+  $('menu').querySelectorAll('output').forEach((o, i) => { o.textContent = cart[i]; });
+  $('lines').textContent = items.map((i) => `${i.quantity} × ${i.name}`).join('\n') || 'Your cart is empty. Add something from the menu.';
+  $('total').textContent = rupees(items.reduce((sum, i) => sum + i.price * i.quantity, 0));
+  $('order').disabled = items.length === 0;
+}
+
+async function run(items) {
   origin = { lat: 10 + Math.random() * 15, lng: 73 + Math.random() * 10 }; // a fresh area for every run
+  const kitchen = { lat: origin.lat + shop.at[0], lng: origin.lng + shop.at[1] };
   const drop = { lat: origin.lat + 0.022, lng: origin.lng + 0.026 };
-  const a = await api('POST', '/api/eval/actors', null, { riders: 3, restaurants: 1, customers: 1, near: origin });
+  const a = await api('POST', '/api/eval/actors', null, { riders: 3, restaurants: 1, customers: 1, near: kitchen });
   const [restaurant, customer] = [a.restaurants[0], a.customers[0]];
   const riders = [[0.004, -0.007], [0.012, 0.012], [-0.004, 0.026]].map(([y, x], i) => ({ ...a.riders[i], name: `Rider ${i + 1}`, pos: { lat: origin.lat + y, lng: origin.lng + x } }));
   let assigned = null, live = null;
   const draw = () => { $('riders').innerHTML = riders.map((r) => dot(r.id === assigned && live ? live : r.pos, r.id === assigned ? 'var(--red)' : 'var(--soft)', r.id === assigned ? 9 : 6, r.name)).join(''); };
-  $('places').innerHTML = dot(origin, 'var(--green)', 8, 'Restaurant') + dot(drop, 'var(--ink)', 8, 'Customer');
-  const [x1, y1] = xy(origin), [x2, y2] = xy(drop);
+  $('places').innerHTML = dot(kitchen, 'var(--green)', 8, shop.name) + dot(drop, 'var(--ink)', 8, 'You');
+  const [x1, y1] = xy(kitchen), [x2, y2] = xy(drop);
   for (const [k, v] of Object.entries({ x1, y1, x2, y2 })) $('route').setAttribute(k, v);
   draw();
   const ping = (r) => api('POST', `/api/riders/${r.id}/location`, r, r.pos);
   await Promise.all(riders.map(ping));
 
-  const order = await api('POST', '/api/orders', customer, { restaurant_id: restaurant.id, items: [{ name: 'Masala dosa', quantity: 2, price: 90 }], drop }, { 'idempotency-key': crypto.randomUUID() });
-  $('log').textContent = '';
+  const order = await api('POST', '/api/orders', customer, { restaurant_id: restaurant.id, items, drop }, { 'idempotency-key': crypto.randomUUID() });
   const stream = new EventSource(`/api/orders/${order.id}/track?token=${customer.token}`);
   const ended = new Promise((r) => stream.addEventListener('end', () => { stream.close(); r(); }));
   for (const type of ['snapshot', 'payment', 'status', 'dispatch', 'assigned', 'location', 'rider_offline']) {
@@ -109,9 +170,9 @@ async function run() {
     });
   }
   const move = (who, status) => api('POST', `/api/orders/${order.id}/status`, who, { status });
-  await sleep(900); await api('POST', '/api/payments/pay', customer, { order_id: order.id });
-  await sleep(900); await move(restaurant, 'ACCEPTED');
-  await sleep(1200); await move(restaurant, 'READY');
+  await sleep(1200); await api('POST', '/api/payments/pay', customer, { order_id: order.id });
+  await sleep(1500); await move(restaurant, 'ACCEPTED');
+  await sleep(2500); await move(restaurant, 'READY');
 
   let mine;
   for (let i = 0; !mine && i < 40; i++) {
@@ -129,15 +190,27 @@ async function run() {
       await ping(mine); await sleep(450);
     }
   };
-  await ride(origin, 8); await move(mine, 'PICKED_UP');
+  await ride(kitchen, 8); await move(mine, 'PICKED_UP');
   await ride(drop, 22); await move(mine, 'DELIVERED');
   await ended;
 }
 
-$('run').addEventListener('click', async () => {
-  $('run').disabled = true; $('run').textContent = 'Order in progress';
-  try { await run(); } catch (err) { $('log').textContent += `Stopped: ${err.message}\n`; }
-  $('run').disabled = false; $('run').textContent = 'Run another order';
+$('order').addEventListener('click', async () => {
+  const items = chosen();
+  $('summary').textContent = `${shop.name}: ${items.map((i) => `${i.quantity} × ${i.name}`).join(', ')}, ${$('total').textContent}`;
+  for (const id of ['places', 'riders', 'log']) $(id).textContent = '';
+  for (const li of $('steps').children) li.className = '';
+  $('eta').firstChild.textContent = 'Placing your order'; $('note').textContent = '';
+  $('shop').hidden = true; $('track').hidden = false; $('again').disabled = true;
+  scrollTo(0, 0);
+  try { await run(items); } catch (err) {
+    $('eta').firstChild.textContent = 'The order stopped'; $('note').textContent = err.message;
+  }
+  $('again').disabled = false;
+});
+$('again').addEventListener('click', () => {
+  $('track').hidden = true; $('shop').hidden = false;
+  cart = cart.map(() => 0); showCart();
 });
 </script>
 </body>
