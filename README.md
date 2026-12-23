@@ -2,6 +2,7 @@
 
 Order dispatch and live tracking backend for a food delivery service: 50,000 orders a day in one city, the nearest free rider assigned within seconds, and customers watching the rider move.
 
+- **Live:** [demo page](https://tomato-live-production-709515cb.up.railway.app), [API docs](https://tomato-live-production-709515cb.up.railway.app/docs), [dispatch stats](https://tomato-live-production-709515cb.up.railway.app/api/ops/stats)
 - **Stack:** Node 24 and TypeScript (run directly, no build step), Fastify, PostgreSQL, Redis, Claude for support answers (optional)
 
 ## Architecture
@@ -123,7 +124,9 @@ npm run simulate -- --orders 200 --riders 100 --seconds 30
 
 The tests run against real Postgres and Redis with two workers sharing the queue. They cover accept racing expiry and cancel, 60 orders over 20 riders with every accept sent three times, parallel idempotent creates, and forged, stale and replayed webhooks.
 
-Simulator result on one container limited to 0.5 CPU and 512 MB (300 orders in 60 s, 100 riders polling every second): all delivered, zero double assignments, median about 1 s from READY to accepted. That includes the riders' one-second polling.
+Simulator result on the live deployment at the brief's load (300 orders in 2 minutes, 100 riders, over the internet): 300 delivered, zero double assignments, zero riders over capacity, median 1.3 s from READY to accepted.
+
+On one container limited to 0.5 CPU and 512 MB (300 orders in 60 s, 100 riders polling every second): all delivered, zero double assignments, median about 1 s from READY to accepted. Both times include the riders' one-second polling.
 
 ## Configuration
 
