@@ -39,6 +39,11 @@
   .qty { display:flex; align-items:center; gap:6px } .qty output { min-width:24px; text-align:center; font-variant-numeric:tabular-nums }
   .qty button { width:36px; height:36px; padding:0; background:transparent; color:var(--ink); border:1px solid var(--line) }
   .cart { font-variant-numeric:tabular-nums } .cart p { margin:0; color:var(--soft); white-space:pre-line } .total { font-size:28px; font-weight:700 }
+  #menu { max-height:620px; overflow:auto } #menu h3 { margin:0; padding:10px 18px; font-size:14px; background:var(--panel); color:var(--red); position:sticky; top:0; border-bottom:1px solid var(--line) }
+  .cart { align-self:start }
+  .plain { background:transparent; color:var(--ink); border:1px solid var(--line) }
+  dl { margin:0; display:grid; grid-template-columns:auto 1fr; gap:4px 14px; font-size:15px; font-variant-numeric:tabular-nums } dt { color:var(--soft) } dd { margin:0 }
+  #message { margin:0; color:var(--soft); font-size:14px } #message:empty { display:none }
   li code { font:600 13px ui-monospace,Consolas,monospace }
 </style>
 </head>
@@ -71,7 +76,15 @@
     <div class="panel side">
       <div class="eta" id="eta">No order yet<small id="note">Start one to see its ETA</small></div>
       <ol id="steps"></ol>
-      <button id="again">Order something else</button>
+      <dl>
+        <dt>Updates</dt><dd id="link">Connecting</dd>
+        <dt>Rider</dt><dd id="who">Not assigned yet</dd>
+        <dt>Location</dt><dd id="where">–</dd>
+        <dt>Arriving at</dt><dd id="arrival">–</dd>
+      </dl>
+      <button id="cancel">Cancel order</button>
+      <p id="message" role="status"></p>
+      <button id="again" class="plain">Order something else</button>
     </div>
   </div>
   <pre class="panel" id="log" aria-live="polite">Events from GET /api/orders/:id/track will show here.</pre>
@@ -84,11 +97,24 @@ const STEPS = ['PLACED', 'ACCEPTED', 'READY', 'PICKED_UP', 'DELIVERED'];
 const LABELS = ['Order placed', 'Accepted by the restaurant', 'Food is ready for the rider', 'Picked up by the rider', 'Delivered'];
 // at: [north, east] offset in degrees from the corner of the map
 const SHOPS = [
-  { name: 'Dosa Corner', kind: 'South Indian', at: [0, 0], menu: [['Masala dosa', 90], ['Idli sambar', 60], ['Medu vada', 55], ['Filter coffee', 35]] },
-  { name: 'Biryani House', kind: 'Hyderabadi', at: [0.020, -0.008], menu: [['Chicken biryani', 220], ['Veg biryani', 170], ['Chicken 65', 180], ['Double ka meetha', 80]] },
-  { name: 'Punjab Tadka', kind: 'North Indian', at: [0.012, 0.004], menu: [['Paneer butter masala', 210], ['Dal makhani', 170], ['Butter naan', 40], ['Sweet lassi', 60]] },
-  { name: 'Pizza Point', kind: 'Pizza and snacks', at: [0.002, 0.027], menu: [['Margherita pizza', 199], ['Farmhouse pizza', 279], ['Garlic bread', 110], ['Cold drink', 45]] },
+  { name: 'Simha Restaurant', kind: 'Tiffins, biryanis and snacks', at: [0.024, 0.012], menu: {
+    Tiffins: [['Idli (2 pcs)', 40], ['Ghee karam idli', 70], ['Medu vada', 50], ['Plain dosa', 60], ['Masala dosa', 80], ['Onion dosa', 85], ['Pesarattu upma', 90], ['Rava dosa', 85], ['Mysore bonda', 50], ['Poori curry', 70], ['Upma', 45], ['Ven pongal', 65], ['Onion uttapam', 80]],
+    Biryanis: [['Veg biryani', 160], ['Egg biryani', 170], ['Chicken dum biryani', 220], ['Chicken fry piece biryani', 240], ['Mutton biryani', 320], ['Prawns biryani', 300], ['Paneer biryani', 210], ['Family pack chicken biryani', 650]],
+    Snacks: [['Mirchi bajji', 40], ['Punugulu', 45], ['Onion pakoda', 60], ['Samosa (2 pcs)', 40], ['Gobi manchurian', 130], ['Chicken 65', 190], ['Chicken lollipop', 210], ['Egg puff', 30]],
+    Drinks: [['Filter coffee', 30], ['Masala tea', 20], ['Sweet lassi', 60], ['Buttermilk', 25]] } },
+  { name: 'Simha Biryani Palace', kind: 'Every kind of biryani', at: [-0.003, 0.012], menu: {
+    'Chicken biryanis': [['Hyderabadi chicken dum biryani', 230], ['Boneless chicken biryani', 260], ['Chicken 65 biryani', 260], ['Chicken tikka biryani', 270], ['Tandoori chicken biryani', 280], ['Chicken mughlai biryani', 280], ['Ulavacharu chicken biryani', 290], ['Natu kodi biryani', 320]],
+    'Mutton biryanis': [['Mutton dum biryani', 330], ['Mutton keema biryani', 340], ['Gongura mutton biryani', 350], ['Lucknowi mutton biryani', 360]],
+    'Seafood biryanis': [['Fish biryani', 290], ['Prawns biryani', 320], ['Crab biryani', 380]],
+    'Veg and egg biryanis': [['Veg dum biryani', 170], ['Paneer biryani', 220], ['Mushroom biryani', 210], ['Gutti vankaya biryani', 200], ['Kaju biryani', 250], ['Avakai biryani', 190], ['Egg biryani', 180]],
+    'Regional biryanis': [['Kolkata biryani', 280], ['Ambur biryani', 270], ['Dindigul biryani', 280], ['Malabar biryani', 290], ['Bamboo chicken biryani', 340]],
+    Extras: [['Mirchi ka salan', 40], ['Raita', 25], ['Boiled egg', 20], ['Double ka meetha', 80]] } },
+  { name: 'Dosa Corner', kind: 'South Indian', at: [0, 0], menu: { Tiffins: [['Masala dosa', 90], ['Idli sambar', 60], ['Medu vada', 55], ['Filter coffee', 35]] } },
+  { name: 'Biryani House', kind: 'Hyderabadi', at: [0.020, -0.008], menu: { Mains: [['Chicken biryani', 220], ['Veg biryani', 170], ['Chicken 65', 180], ['Double ka meetha', 80]] } },
+  { name: 'Punjab Tadka', kind: 'North Indian', at: [0.012, 0.004], menu: { Mains: [['Paneer butter masala', 210], ['Dal makhani', 170], ['Butter naan', 40], ['Sweet lassi', 60]] } },
+  { name: 'Pizza Point', kind: 'Pizza and snacks', at: [0.002, 0.027], menu: { Menu: [['Margherita pizza', 199], ['Farmhouse pizza', 279], ['Garlic bread', 110], ['Cold drink', 45]] } },
 ];
+const dishes = (r) => Object.values(r.menu).flat();
 let shop = null, cart = [];
 const rupees = (n) => `₹${n.toLocaleString('en-IN')}`;
 $('steps').innerHTML = LABELS.map((l, i) => `<li><code>${STEPS[i]}</code> ${l}</li>`).join('');
@@ -107,10 +133,36 @@ async function api(method, path, who, body, headers = {}) {
   return json;
 }
 
-function show(step, eta) {
-  [...$('steps').children].forEach((li, i) => { li.className = i <= step ? (i === step ? 'done now' : 'done') : ''; });
-  $('eta').firstChild.textContent = step === 4 ? 'Delivered' : `${Math.ceil(eta / 60)} min`;
-  $('note').textContent = step === 4 ? 'The stream has ended' : 'ETA from the live stream';
+let current = null; // the order on screen: { id, customer, status, etaAt }
+const over = (o = current) => ['DELIVERED', 'CANCELLED'].includes(o?.status);
+const headline = (text, note) => { $('eta').firstChild.textContent = text; $('note').textContent = note; };
+
+// The stream sets the ETA; this counts down between events.
+function tick() {
+  if (!current?.etaAt || over()) return;
+  const s = Math.max(0, Math.round((current.etaAt - Date.now()) / 1000));
+  headline(s < 60 ? `${s} s` : `${Math.floor(s / 60)} min ${String(s % 60).padStart(2, '0')} s`, 'ETA, updated live');
+  $('arrival').textContent = new Date(current.etaAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+}
+setInterval(tick, 1000);
+
+function show(e, riderName) {
+  current.status = e.status;
+  current.etaAt = e.eta_at && Date.parse(e.eta_at);
+  const step = STEPS.indexOf(e.status);
+  if (step >= 0) [...$('steps').children].forEach((li, i) => { li.className = i <= step ? (i === step ? 'done now' : 'done') : ''; });
+  if (riderName) $('who').textContent = e.rider?.online === false ? `${riderName} (offline)` : riderName;
+  if (e.location) $('where').textContent = `${e.location.lat.toFixed(4)}, ${e.location.lng.toFixed(4)} (${(e.distance_m / 1000).toFixed(1)} km from ${e.status === 'PICKED_UP' ? 'you' : 'the restaurant'})`;
+  // The same rule the server enforces: a customer may cancel until the food is ready.
+  $('cancel').hidden = !['PLACED', 'ACCEPTED'].includes(e.status);
+  if (e.status === 'READY') $('message').textContent = 'The food is ready, so the order can no longer be cancelled.';
+  if (e.status === 'PICKED_UP') $('message').textContent = '';
+  if (over()) {
+    const cancelled = e.status === 'CANCELLED';
+    headline(cancelled ? 'Cancelled' : 'Delivered', cancelled ? 'The restaurant has been told' : 'Enjoy your food');
+    $('message').textContent = e.payment_status === 'REFUND_DUE' ? 'You had paid, so a refund is due.' : '';
+    $('link').textContent = 'Finished'; $('arrival').textContent = '–'; $('again').disabled = false;
+  } else tick();
 }
 
 $('shops').innerHTML = SHOPS.map((r, i) => `<button class="shop" data-i="${i}" aria-pressed="false"><b>${r.name}</b><span>${r.kind}</span></button>`).join('');
@@ -118,11 +170,12 @@ $('shops').addEventListener('click', (e) => {
   const button = e.target.closest('.shop');
   if (!button) return;
   shop = SHOPS[button.dataset.i];
-  cart = shop.menu.map(() => 0); // one order comes from one restaurant
+  cart = dishes(shop).map(() => 0); // one order comes from one restaurant
   for (const b of $('shops').children) b.setAttribute('aria-pressed', b === button);
   $('menuTitle').textContent = `2. Choose your food from ${shop.name}`;
-  $('menu').innerHTML = shop.menu.map(([name, price], i) => `<div class="dish"><div>${name}<small>${rupees(price)}</small></div>
-    <span class="qty"><button data-i="${i}" data-d="-1" aria-label="Remove one ${name}">−</button><output>0</output><button data-i="${i}" data-d="1" aria-label="Add one ${name}">+</button></span></div>`).join('');
+  let i = -1;
+  $('menu').innerHTML = Object.entries(shop.menu).map(([section, list]) => `<h3>${section}</h3>` + list.map(([name, price]) => (i++, `<div class="dish"><div>${name}<small>${rupees(price)}</small></div>
+    <span class="qty"><button data-i="${i}" data-d="-1" aria-label="Remove one ${name}">−</button><output>0</output><button data-i="${i}" data-d="1" aria-label="Add one ${name}">+</button></span></div>`)).join('')).join('');
   $('menuBox').hidden = false;
   showCart();
 });
@@ -132,7 +185,7 @@ $('menu').addEventListener('click', (e) => {
   cart[i] = Math.min(20, Math.max(0, cart[i] + Number(d)));
   showCart();
 });
-const chosen = () => shop.menu.flatMap(([name, price], i) => (cart[i] ? [{ name, price, quantity: cart[i] }] : []));
+const chosen = () => dishes(shop).flatMap(([name, price], i) => (cart[i] ? [{ name, price, quantity: cart[i] }] : []));
 function showCart() {
   const items = chosen();
   $('menu').querySelectorAll('output').forEach((o, i) => { o.textContent = cart[i]; });
@@ -158,21 +211,26 @@ async function run(items) {
   await Promise.all(riders.map(ping));
 
   const order = await api('POST', '/api/orders', customer, { restaurant_id: restaurant.id, items, drop }, { 'idempotency-key': crypto.randomUUID() });
+  const own = current = { id: order.id, customer, status: 'PLACED' }; // a cancelled run must not touch the next order
   const stream = new EventSource(`/api/orders/${order.id}/track?token=${customer.token}`);
   const ended = new Promise((r) => stream.addEventListener('end', () => { stream.close(); r(); }));
+  stream.onopen = () => { $('link').textContent = 'Live'; };
+  stream.onerror = () => { if (!over()) $('link').textContent = 'Reconnecting'; };
   for (const type of ['snapshot', 'payment', 'status', 'dispatch', 'assigned', 'location', 'rider_offline']) {
     stream.addEventListener(type, (m) => {
       const e = JSON.parse(m.data);
       assigned = e.rider?.id ?? assigned; live = e.location ?? live;
-      show(STEPS.indexOf(e.status), e.eta_seconds); draw();
+      show(e, riders.find((r) => r.id === e.rider?.id)?.name); draw();
       $('log').textContent += `${new Date(e.at).toLocaleTimeString()}  ${type.padEnd(9)} ${e.status.padEnd(9)} eta ${e.eta_seconds ?? 0}s${e.distance_m === null ? '' : `, rider ${e.distance_m} m away`}\n`;
       $('log').scrollTop = $('log').scrollHeight;
     });
   }
   const move = (who, status) => api('POST', `/api/orders/${order.id}/status`, who, { status });
   await sleep(1200); await api('POST', '/api/payments/pay', customer, { order_id: order.id });
-  await sleep(1500); await move(restaurant, 'ACCEPTED');
-  await sleep(2500); await move(restaurant, 'READY');
+  await sleep(5000); if (over(own)) return;
+  await move(restaurant, 'ACCEPTED');
+  await sleep(8000); if (over(own)) return;
+  await move(restaurant, 'READY');
 
   let mine;
   for (let i = 0; !mine && i < 40; i++) {
@@ -200,13 +258,24 @@ $('order').addEventListener('click', async () => {
   $('summary').textContent = `${shop.name}: ${items.map((i) => `${i.quantity} × ${i.name}`).join(', ')}, ${$('total').textContent}`;
   for (const id of ['places', 'riders', 'log']) $(id).textContent = '';
   for (const li of $('steps').children) li.className = '';
-  $('eta').firstChild.textContent = 'Placing your order'; $('note').textContent = '';
+  headline('Placing your order', '');
+  $('link').textContent = 'Connecting'; $('who').textContent = 'Not assigned yet';
+  $('where').textContent = $('arrival').textContent = '–'; $('message').textContent = '';
+  $('cancel').hidden = true; $('cancel').disabled = false; current = null;
   $('shop').hidden = true; $('track').hidden = false; $('again').disabled = true;
   scrollTo(0, 0);
   try { await run(items); } catch (err) {
-    $('eta').firstChild.textContent = 'The order stopped'; $('note').textContent = err.message;
+    // The restaurant's step can lose a race with the customer's cancel. That is not an error.
+    const latest = current && await api('GET', `/api/orders/${current.id}`, current.customer).catch(() => null);
+    if (latest?.status !== 'CANCELLED') { headline('The order stopped', err.message); $('cancel').hidden = true; $('again').disabled = false; }
   }
-  $('again').disabled = false;
+});
+$('cancel').addEventListener('click', async () => {
+  $('cancel').disabled = true;
+  try { await api('POST', `/api/orders/${current.id}/status`, current.customer, { status: 'CANCELLED' }); } catch (err) {
+    $('message').textContent = `Could not cancel: ${err.message}`;
+    $('cancel').disabled = false;
+  }
 });
 $('again').addEventListener('click', () => {
   $('track').hidden = true; $('shop').hidden = false;
