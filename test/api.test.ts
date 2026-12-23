@@ -102,8 +102,8 @@ test('the mock provider pays through the real webhook', async () => {
   assert.equal((await h.call('POST', '/api/payments/pay', customer, { order_id: o.id })).body.changed, true);
 });
 
-test('the main link shows the ordering page and /docs shows the API', async () => {
-  for (const [path, text] of [['/', 'Choose a restaurant'], ['/demo', 'Choose a restaurant'], ['/docs', 'Swagger UI']]) {
+test('the main link shows the live order page and /docs shows the API', async () => {
+  for (const [path, text] of [['/', 'Run another order'], ['/demo', 'Run another order'], ['/docs', 'Swagger UI']]) {
     const res = await fetch(h.base + path);
     assert.equal(res.status, 200, path);
     assert.ok((await res.text()).includes(text), path);
