@@ -25,6 +25,7 @@
   button:disabled { opacity:.55; cursor:default } button:focus-visible, a:focus-visible { outline:3px solid var(--green); outline-offset:2px }
   pre { margin:20px 0 0; padding:14px 16px; height:210px; overflow:auto; font:13px/1.6 ui-monospace,Consolas,monospace; color:var(--soft); white-space:pre-wrap; overflow-wrap:anywhere }
   [hidden] { display:none }
+  h2 { font-size:16px; margin:0 0 6px } dl { margin:0; display:grid; grid-template-columns:auto 1fr; gap:2px 16px; font-size:15px; font-variant-numeric:tabular-nums } dt { color:var(--soft) } dd { margin:0 }
 </style>
 </head>
 <body>
@@ -34,12 +35,22 @@
       <svg viewBox="0 0 600 420" role="img" aria-label="Map with the restaurant, the customer and the riders">
         <g id="streets"></g>
         <line id="route" stroke="var(--red)" stroke-width="2" stroke-dasharray="5 6"/>
+        <polyline id="trail" fill="none" stroke="var(--red)" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
         <g id="places"></g><g id="riders"></g>
       </svg>
     </div>
     <div class="panel side">
       <div class="eta" id="eta">Starting<small id="note">Placing a live order</small></div>
       <ol id="steps"></ol>
+      <section>
+        <h2>Rider location</h2>
+        <dl>
+          <dt>Rider</dt><dd id="who"></dd>
+          <dt>Location</dt><dd id="where"></dd>
+          <dt>Distance</dt><dd id="far"></dd>
+          <dt>Updated</dt><dd id="seen"></dd>
+        </dl>
+      </section>
       <button id="cancel" hidden>Cancel order</button>
       <button id="run" hidden>Run another order</button>
     </div>
@@ -80,6 +91,18 @@ function show(e) {
   $('note').textContent = over ? 'The stream has ended' : 'ETA from the live stream';
 }
 
+// Everything here comes from the tracking stream, not from the page's own riders.
+function showRider(e, name) {
+  if (name) $('who').textContent = e.rider.online === false ? `${name} (offline)` : name;
+  if (!e.location) return;
+  $('where').textContent = `${e.location.lat.toFixed(5)}, ${e.location.lng.toFixed(5)}`;
+  if (e.distance_m !== null) $('far').textContent = `${e.distance_m < 1000 ? `${e.distance_m} m` : `${(e.distance_m / 1000).toFixed(1)} km`} to the ${['PICKED_UP', 'DELIVERED'].includes(e.status) ? 'customer' : 'restaurant'}`;
+  $('seen').textContent = new Date(e.at).toLocaleTimeString();
+  const point = xy(e.location).map((n) => n.toFixed(1)).join();
+  const trail = $('trail').getAttribute('points') ?? '';
+  if (!trail.endsWith(point)) $('trail').setAttribute('points', `${trail} ${point}`);
+}
+
 async function run() {
   origin = { lat: 10 + Math.random() * 15, lng: 73 + Math.random() * 10 }; // a fresh area for every run
   const drop = { lat: origin.lat + 0.022, lng: origin.lng + 0.026 };
@@ -103,7 +126,7 @@ async function run() {
     stream.addEventListener(type, (m) => {
       const e = JSON.parse(m.data);
       assigned = e.rider?.id ?? assigned; live = e.location ?? live;
-      show(e); draw();
+      show(e); showRider(e, riders.find((r) => r.id === e.rider?.id)?.name); draw();
       $('log').textContent += `${new Date(e.at).toLocaleTimeString()}  ${type.padEnd(9)} ${e.status.padEnd(9)} eta ${e.eta_seconds ?? 0}s${e.distance_m === null ? '' : `, rider ${e.distance_m} m away`}\n`;
       $('log').scrollTop = $('log').scrollHeight;
     });
@@ -140,6 +163,9 @@ async function run() {
 
 async function start() {
   $('run').hidden = true; $('cancel').disabled = false; status = undefined;
+  $('who').textContent = 'Not assigned yet';
+  for (const id of ['where', 'far', 'seen']) $(id).textContent = '–';
+  $('trail').setAttribute('points', '');
   try { await run(); } catch (err) {
     await sleep(500); // a cancel can beat the restaurant's step; its event may still be on the way
     if (status !== 'CANCELLED') $('log').textContent += `Stopped: ${err.message}\n`;
