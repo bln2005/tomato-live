@@ -33,7 +33,7 @@ One deployable, clear modules. `PROCESS_ROLE=api` or `worker` splits the same im
 | `src/payments.ts` | Webhook signature, replay guard |
 | `src/support.ts`, `src/delays.ts` | Grounded support answers, delay reasons |
 
-This is a backend project. The one page in `public/`, served at `/`, is an optional client: it uses only the public API, and nothing in `src/` depends on what it does. Its restaurants and menus are sample data.
+This is a backend project. The one page in `public/`, served at `/`, is an optional client: it uses only the public API, and nothing in `src/` depends on what it does. It opens on a live order it places itself, playing the restaurant, the riders and the payment; "Order something else" leads to the menus. Its restaurants and menus are sample data.
 
 ## Design questions
 

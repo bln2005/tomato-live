@@ -11,10 +11,6 @@
   * { box-sizing:border-box }
   body { margin:0; background:var(--bg); color:var(--ink); font:16px/1.5 system-ui,sans-serif }
   main { max-width:1040px; margin:0 auto; padding:32px 20px 48px }
-  header { display:flex; flex-wrap:wrap; gap:12px 24px; align-items:baseline; justify-content:space-between }
-  h1 { margin:0; font-size:28px; letter-spacing:-.02em } h1 span { color:var(--red) }
-  a { color:var(--green) } nav { display:flex; gap:18px }
-  .intro { color:var(--soft); max-width:62ch; margin:8px 0 24px }
   .grid { display:grid; grid-template-columns:minmax(0,3fr) minmax(0,2fr); gap:20px }
   @media (max-width:760px) { .grid { grid-template-columns:minmax(0,1fr) } }
   .panel { background:var(--panel); border:1px solid var(--line); border-radius:10px; overflow:hidden }
@@ -49,12 +45,7 @@
 </head>
 <body>
 <main>
-  <header>
-    <h1><span>Tomato</span> Live</h1>
-    <nav><a href="/docs">API docs</a><a href="/api/ops/stats">Live stats</a></nav>
-  </header>
-  <p class="intro">Order dispatch and live tracking backend. Choose a restaurant and your food, then follow the delivery. Restaurants, riders and payment are simulated; every step goes through the real API.</p>
-  <div id="shop">
+  <div id="shop" hidden>
     <section class="block"><h2>1. Choose a restaurant</h2><div class="shops" id="shops"></div></section>
     <section id="menuBox" hidden><h2 id="menuTitle"></h2>
       <div class="grid">
@@ -63,7 +54,7 @@
       </div>
     </section>
   </div>
-  <div id="track" hidden>
+  <div id="track">
   <h2 id="summary"></h2>
   <div class="grid">
     <div class="panel">
@@ -281,6 +272,12 @@ $('again').addEventListener('click', () => {
   $('track').hidden = true; $('shop').hidden = false;
   cart = cart.map(() => 0); showCart();
 });
+
+// Open on a live order. "Order something else" leads to the restaurants and menus.
+$('shops').children[0].click();
+cart[dishes(shop).findIndex(([name]) => name === 'Chicken dum biryani')] = 1;
+showCart();
+$('order').click();
 </script>
 </body>
 </html>
